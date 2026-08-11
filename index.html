@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>เกมแยกหมวดหมู่มาตราตัวสะกด (แม่กม แม่เกย แม่เกอว)</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts: Sarabun for Thai readability -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+    
+    <!-- Canvas Confetti Library -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sarabun: ['Sarabun', 'sans-serif']
+                    },
+                    colors: {
+                        kom: { light: '#fef3c7', DEFAULT: '#f59e0b', dark: '#b45309', border: '#fde68a' },
+                        koey: { light: '#e0f2fe', DEFAULT: '#0284c7', dark: '#0369a1', border: '#bae6fd' },
+                        koew: { light: '#fce7f3', DEFAULT: '#db2777', dark: '#be185d', border: '#fbcfe8' },
+                        other: { light: '#f3e8ff', DEFAULT: '#9333ea', dark: '#7e22ce', border: '#e9d5ff' }
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-6px)' }
+                        },
+                        pulseGlow: {
+                            '0%, 100%': { boxShadow: '0 0 15px rgba(245, 158, 11, 0.4)' },
+                            '50%': { boxShadow: '0 0 25px rgba(245, 158, 11, 0.8)' }
+                        },
+                        shake: {
+                            '0%, 100%': { transform: 'translateX(0)' },
+                            '20%, 60%': { transform: 'translateX(-8px)' },
+                            '40%, 80%': { transform: 'translateX(8px)' }
+                        },
+                        popIn: {
+                            '0%': { transform: 'scale(0.5)', opacity: '0' },
+                            '100%': { transform: 'scale(1)', opacity: '1' }
+                        }
+                    },
+                    animation: {
+                        float: 'float 3s ease-in-out infinite',
+                        pulseGlow: 'pulseGlow 2s ease-in-out infinite',
+                        shake: 'shake 0.4s ease-in-out',
+                        popIn: 'popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        body {
+            font-family: 'Sarabun', sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            background: linear-gradient(135deg, #e0f2fe 0%, #fef3c7 50%, #fce7f3 100%);
+        }
+
+        /* Responsive Drag Surface */
+        .word-card {
+            touch-action: none;
+            cursor: grab;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .word-card:active {
+            cursor: grabbing;
+        }
+
+        .word-card.is-dragging {
+            opacity: 0.95;
+            z-index: 9999 !important;
+            transform: scale(1.12) rotate(4deg) !important;
+            box-shadow: 0 25px 30px -5px rgba(0, 0, 0, 0.3), 0 15px 15px -5px rgba(0, 0, 0, 0.15);
+            pointer-events: none;
+            transition: none !important;
+        }
+
+        .drop-box {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .drop-box.drag-over {
+            transform: scale(1.04);
+            border-style: solid !important;
+            box-shadow: 0 0 25px rgba(245, 158, 11, 0.5);
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+        }
+
+        @keyframes scoreUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-40px) scale(1.3); }
+        }
+        .score-popup {
+            animation: scoreUp 0.8s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen h-[100dvh] overflow-hidden text-slate-800">
+
+    <div id="app" class="flex-1 flex flex-col justify-between max-w-5xl mx-auto w-full p-2 sm:p-4 h-full overflow-hidden relative">
+        
+        <!-- Header Controls & Status -->
+        <header class="glass-panel rounded-2xl p-2 sm:p-3 mb-2 shadow-lg flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+            <!-- Left: Title & Logo -->
+            <div class="flex items-center space-x-2">
+                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-white text-base sm:text-xl shadow-md transform -rotate-6 shrink-0">
+                    <i class="fa-solid fa-shapes"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-xl font-extrabold text-amber-900 leading-tight">แยกหมวดมาตราตัวสะกด</h1>
+                    <p id="mode-subtitle" class="text-[11px] sm:text-xs text-slate-600 font-sarabun">โหมด 2 กล่อง (แม่กม vs มาตราอื่น)</p>
+                </div>
+            </div>
+
+            <!-- Middle: Game Stats (Timer, Score, Combo) -->
+            <div class="flex items-center space-x-1.5 sm:space-x-3">
+                <!-- Timer -->
+                <div class="bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-xl flex items-center space-x-1 shadow-inner">
+                    <i class="fa-solid fa-clock text-amber-600 text-xs sm:text-sm"></i>
+                    <span id="timer-display" class="font-extrabold text-amber-900 text-xs sm:text-sm font-sarabun">ไม่จำกัดเวลา</span>
+                </div>
+
+                <!-- Score -->
+                <div class="bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-xl flex items-center space-x-1 shadow-inner">
+                    <i class="fa-solid fa-star text-amber-500 text-xs sm:text-sm"></i>
+                    <span id="score-display" class="font-extrabold text-emerald-900 text-sm sm:text-lg font-mono">0</span>
+                </div>
+
+                <!-- Streak Combo -->
+                <div id="combo-badge" class="hidden bg-orange-500 text-white px-2 py-0.5 rounded-lg text-xs font-bold flex items-center space-x-1 animate-bounce shadow">
+                    <i class="fa-solid fa-fire text-yellow-300"></i>
+                    <span id="combo-count">x2</span>
+                </div>
+            </div>
+
+            <!-- Right: Options Menu -->
+            <div class="flex items-center space-x-1.5">
+                <button id="sound-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-700 transition text-sm">
+                    <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+                </button>
+                <button id="mode-btn" class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-md transition flex items-center space-x-1">
+                    <i class="fa-solid fa-sliders"></i>
+                    <span class="hidden sm:inline">เปลี่ยนโหมด</span>
+                </button>
+                <button id="restart-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-700 transition text-sm">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+            </div>
+        </header>
+
+        <div class="w-full bg-slate-200/80 rounded-full h-2 mb-2 shadow-inner overflow-hidden border border-white shrink-0">
+            <div id="progress-bar" class="bg-gradient-to-r from-amber-400 via-emerald-400 to-sky-400 h-full w-0 transition-all duration-300"></div>
+        </div>
+
+        <div class="glass-panel rounded-xl p-1.5 px-3 mb-2 text-center text-xs text-slate-700 font-sarabun flex items-center justify-center space-x-2 shrink-0">
+            <i class="fa-solid fa-hand-pointer text-amber-500 animate-pulse text-sm"></i>
+            <span>ลากแผ่นป้ายคำศัพท์ด้านล่าง ไปทิ้งลงในกล่องมาตราตัวสะกดที่ถูกต้อง</span>
+        </div>
+
+        <!-- MAIN GAME AREA -->
+        <main class="flex-1 flex flex-col justify-between space-y-2 min-h-0 overflow-hidden">
+            <!-- DROP BOXES CONTAINER -->
+            <div id="boxes-container" class="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3 flex-1 min-h-0">
+                <!-- Drop boxes dynamically rendered here -->
+            </div>
+
+            <!-- CARDS POOL / DRAG SOURCE AREA -->
+            <div class="glass-panel rounded-2xl p-3 sm:p-4 flex-1 min-h-[130px] sm:min-h-[160px] flex flex-col justify-center items-center shadow-lg relative border-2 border-dashed border-amber-300 overflow-hidden">
+                <div class="absolute top-1.5 left-3 text-[11px] sm:text-xs font-bold text-amber-800/60 uppercase tracking-wider font-sarabun flex items-center space-x-1">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>ป้ายคำศัพท์ (เหลืออีก <span id="cards-left-count">0</span> คำ)</span>
+                </div>
+
+                <!-- Word Cards Drop Zone Container -->
+                <div id="cards-container" class="flex flex-wrap justify-center items-center gap-2 sm:gap-3 mt-4 w-full h-full overflow-y-auto max-h-full">
+                    <!-- Word Cards dynamically generated -->
+                </div>
+            </div>
+        </main>
+
+        <footer class="py-1 text-center text-[11px] text-slate-500 font-sarabun shrink-0">
+            <span>สื่อการเรียนรู้หลักภาษาไทยเรื่องมาตราตัวสะกด • เล่นได้ทุกอุปกรณ์</span>
+        </footer>
+    </div>
+
+    <div id="mode-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="glass-panel bg-white/95 rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border-4 border-amber-300 animate-popIn">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-3 shadow-inner">
+                    <i class="fa-solid fa-gamepad"></i>
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-amber-900">เลือกโหมดการเล่น</h2>
+                <p class="text-sm text-slate-600 font-sarabun mt-1">เลือกระดับความท้าทายที่ต้องการทดสอบ</p>
+            </div>
+
+            <div class="space-y-3 font-sarabun">
+                <!-- Mode 1: 2 Boxes (Kom vs Other) -->
+                <button onclick="selectGameMode('mode-2')" class="w-full text-left p-4 rounded-2xl border-2 border-amber-200 hover:border-amber-400 bg-amber-50/50 hover:bg-amber-100/70 transition flex items-center space-x-4 group">
+                    <div class="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xl font-bold shadow-md group-hover:scale-110 transition">
+                        2
+                    </div>
+                    <div>
+                        <div class="font-bold text-slate-800 text-base sm:text-lg">โหมด 2 กล่อง (แม่กม vs มาตราอื่น)</div>
+                        <div class="text-xs sm:text-sm text-slate-600">คัดแยกเฉพาะคำแม่กม (ม.ม้า) ออกจากคำมาตราอื่น (ไม่จำกัดเวลา)</div>
+                    </div>
+                </button>
+
+                <!-- Mode 2: 3 Boxes (Kom, Koey, Koew) -->
+                <button onclick="selectGameMode('mode-3')" class="w-full text-left p-4 rounded-2xl border-2 border-sky-200 hover:border-sky-400 bg-sky-50/50 hover:bg-sky-100/70 transition flex items-center space-x-4 group">
+                    <div class="w-12 h-12 rounded-xl bg-sky-500 text-white flex items-center justify-center text-xl font-bold shadow-md group-hover:scale-110 transition">
+                        3
+                    </div>
+                    <div>
+                        <div class="font-bold text-slate-800 text-base sm:text-lg">โหมด 3 กล่อง (แม่กม / แม่เกย / แม่เกอว)</div>
+                        <div class="text-xs sm:text-sm text-slate-600">แยกแยะครบ 3 มาตรา: ม.ม้า, ย.ยักษ์, ว.แหวน (ไม่จำกัดเวลา)</div>
+                    </div>
+                </button>
+
+                <!-- Mode 3: Time Attack Challenge -->
+                <button onclick="selectGameMode('mode-time')" class="w-full text-left p-4 rounded-2xl border-2 border-pink-200 hover:border-pink-400 bg-pink-50/50 hover:bg-pink-100/70 transition flex items-center space-x-4 group">
+                    <div class="w-12 h-12 rounded-xl bg-pink-500 text-white flex items-center justify-center text-xl shadow-md group-hover:scale-110 transition">
+                        <i class="fa-solid fa-bolt"></i>
+                    </div>
+                    <div>
+                        <div class="font-bold text-slate-800 text-base sm:text-lg">โหมดท้าทายสปีด (Time Attack)</div>
+                        <div class="text-xs sm:text-sm text-slate-600">จำกัดเวลา 45 วินาที! ทำคะแนนให้ได้มากที่สุดก่อนหมดเวลา</div>
+                    </div>
+                </button>
+            </div>
+
+            <div class="mt-6 text-center">
+                <button onclick="closeModeModal()" class="px-6 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-sm transition">
+                    ยกเลิก
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="box-summary-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-md z-50 hidden flex items-center justify-center p-3 sm:p-4">
+        <div class="glass-panel bg-white/95 rounded-3xl p-4 sm:p-6 max-w-3xl w-full shadow-2xl border-4 border-amber-300 flex flex-col max-h-[92vh] animate-popIn">
+            <div class="text-center mb-3 shrink-0">
+                <div class="inline-flex items-center space-x-2 bg-amber-100 text-amber-900 px-3 py-1 rounded-full text-xs font-bold mb-1">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                    <span>สรุปการจัดหมวดหมู่คำศัพท์</span>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-amber-900">คำศัพท์ในกล่องประจำหมวด</h2>
+                <p class="text-xs text-slate-600 font-sarabun">ทบทวนคำศัพท์และวิธีสะกดคำที่สุ่มได้ในรอบนี้</p>
+            </div>
+
+            <!-- Boxes Container for Summary -->
+            <div id="summary-boxes-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto p-1 flex-1 min-h-0 font-sarabun">
+                <!-- Dynamically filled with boxes and words -->
+            </div>
+
+            <!-- Footer Action Button -->
+            <div class="mt-4 pt-3 border-t border-slate-200 text-center shrink-0">
+                <button onclick="showResultModal()" class="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold rounded-2xl shadow-lg transition transform hover:scale-105 active:scale-95 flex items-center justify-center space-x-2 mx-auto text-sm sm:text-base">
+                    <span>ดูผลคะแนนผ่านภารกิจ</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="result-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="glass-panel bg-white/95 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border-4 border-amber-400 text-center animate-popIn relative overflow-hidden">
+            
+            <div class="absolute -top-12 -right-12 w-32 h-32 bg-amber-300/30 rounded-full blur-2xl"></div>
+
+            <div id="result-badge" class="w-20 h-20 bg-amber-100 text-amber-500 rounded-full flex items-center justify-center text-4xl mx-auto mb-3 shadow-inner">
+                <i class="fa-solid fa-trophy"></i>
+            </div>
+
+            <h2 id="result-title" class="text-2xl sm:text-3xl font-extrabold text-amber-900">เก่งมาก! ผ่านภารกิจแล้ว</h2>
+            <p id="result-subtitle" class="text-slate-600 font-sarabun text-sm mt-1">สรุปผลการจัดหมวดหมู่คำศัพท์</p>
+
+            <div id="stars-container" class="flex justify-center space-x-2 text-3xl sm:text-4xl my-4 text-amber-400">
+                <i class="fa-solid fa-star"></i>
+                <i class="fa-solid fa-star"></i>
+                <i class="fa-solid fa-star"></i>
+            </div>
+
+            <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 my-4 space-y-2 text-sm font-sarabun">
+                <div class="flex justify-between items-center text-slate-700">
+                    <span>คะแนนรวมทั้งหมด:</span>
+                    <span id="final-score" class="font-bold text-emerald-600 text-lg font-mono">0</span>
+                </div>
+                <div class="flex justify-between items-center text-slate-700">
+                    <span>เวลาที่ใช้ไป:</span>
+                    <span id="final-time" class="font-bold text-amber-700 font-mono">0s</span>
+                </div>
+                <div class="flex justify-between items-center text-slate-700">
+                    <span>ความถูกต้อง:</span>
+                    <span id="final-accuracy" class="font-bold text-sky-700 font-mono">100%</span>
+                </div>
+                <div class="flex justify-between items-center text-slate-700">
+                    <span>ทำคอมโบสูงสุด:</span>
+                    <span id="final-combo" class="font-bold text-orange-600 font-mono">x0</span>
+                </div>
+            </div>
+
+            <div class="text-left mb-5 font-sarabun">
+                <button onclick="toggleReviewSummary()" class="w-full text-xs font-bold text-amber-800 bg-amber-100/70 hover:bg-amber-200/70 p-2.5 rounded-xl flex items-center justify-between transition">
+                    <span><i class="fa-solid fa-book-open mr-1.5"></i> ดูรายการคำศัพท์ย้อนหลัง</span>
+                    <i id="review-chevron" class="fa-solid fa-chevron-down"></i>
+                </button>
+                <div id="review-list" class="hidden mt-2 max-h-36 overflow-y-auto bg-slate-50 p-2 rounded-xl text-xs space-y-1 border border-slate-200">
+                    <!-- Word list populated dynamically -->
+                </div>
+            </div>
+
+            <div class="flex space-x-2 font-sarabun">
+                <button onclick="showBoxSummaryModal()" class="px-3 py-3 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold rounded-xl transition flex items-center justify-center space-x-1 border border-amber-300">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                    <span class="text-xs">สรุปกล่อง</span>
+                </button>
+                <button onclick="restartGame()" class="flex-1 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold rounded-xl shadow-lg transition transform hover:scale-[1.02] active:scale-95 flex items-center justify-center space-x-2 text-sm">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>เล่นอีกครั้ง</span>
+                </button>
+                <button onclick="openModeModal()" class="px-3.5 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl transition flex items-center justify-center">
+                    <i class="fa-solid fa-list"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WRONG DROP FEEDBACK TOAST / POPUP -->
+    <div id="feedback-toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden bg-rose-600 text-white px-5 py-3 rounded-2xl shadow-2xl font-sarabun text-sm flex items-center space-x-3 border-2 border-rose-300 animate-bounce">
+        <i class="fa-solid fa-circle-exclamation text-xl text-yellow-300"></i>
+        <span id="feedback-msg">คำอธิบายเมื่อตอบผิด</span>
+    </div>
+
+    <script>
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            initCtx() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playPop() {
+                if (this.muted) return;
+                this.initCtx();
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(800, this.ctx.currentTime + 0.08);
+                    gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.08);
+                } catch (e) {}
+            }
+
+            playCorrect() {
+                if (this.muted) return;
+                this.initCtx();
+                if (!this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.value = freq;
+                        gain.gain.setValueAtTime(0.2, now + idx * 0.08);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.25);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + idx * 0.08);
+                        osc.stop(now + idx * 0.08 + 0.25);
+                    });
+                } catch (e) {}
+            }
+
+            playWrong() {
+                if (this.muted) return;
+                this.initCtx();
+                if (!this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.linearRampToValueAtTime(110, now + 0.25);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } catch (e) {}
+            }
+
+            playVictory() {
+                if (this.muted) return;
+                this.initCtx();
+                if (!this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const notes = [523.25, 659.25, 783.99, 1046.50, 880, 1046.50];
+                    const durations = [0.15, 0.15, 0.15, 0.3, 0.15, 0.4];
+                    let time = now;
+                    notes.forEach((freq, i) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.value = freq;
+                        gain.gain.setValueAtTime(0.25, time);
+                        gain.gain.exponentialRampToValueAtTime(0.01, time + durations[i]);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(time);
+                        osc.stop(time + durations[i]);
+                        time += durations[i];
+                    });
+                } catch (e) {}
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        const VOCABULARY = [
+            // แม่กม (ending in ม sound)
+            { word: "ส้ม", category: "kom", emoji: "🍊", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ส + โอ + ม + ้ = ส้ม (ตัวสะกด ม)" },
+            { word: "ร่ม", category: "kom", emoji: "☂️", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ร + โอ + ม + ่ = ร่ม (ตัวสะกด ม)" },
+            { word: "ขนม", category: "kom", emoji: "🍬", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ข-น + โอ + ม = ขนม (ตัวสะกด ม)" },
+            { word: "ยิ้ม", category: "kom", emoji: "😊", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ย + อิ + ม + ้ = ยิ้ม (ตัวสะกด ม)" },
+            { word: "เข็ม", category: "kom", emoji: "🪡", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ข + เอ + ม + ็ = เข็ม (ตัวสะกด ม)" },
+            { word: "กระเทียม", category: "kom", emoji: "🧄", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ท + เอีย + ม = เทียม (ตัวสะกด ม)" },
+            { word: "หอม", category: "kom", emoji: "🧅", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ห + อ + ม = หอม (ตัวสะกด ม)" },
+            { word: "ชาม", category: "kom", emoji: "🥣", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ช + อา + ม = ชาม (ตัวสะกด ม)" },
+            { word: "สนาม", category: "kom", emoji: "🏟️", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "น + อา + ม = นาม (ตัวสะกด ม)" },
+            { word: "กระดุม", category: "kom", emoji: "🔘", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ด + อุ + ม = ดุม (ตัวสะกด ม)" },
+            { word: "ทับทิม", category: "kom", emoji: "💎", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ท + อิ + ม = ทิม (ตัวสะกด ม)" },
+            { word: "ส้อม", category: "kom", emoji: "🍴", hint: "สะกดด้วย ม.ม้า (แม่กม)", spelling: "ส + อ + ม + ้ = ส้อม (ตัวสะกด ม)" },
+
+            // แม่เกย (ending in ย sound)
+            { word: "กล้วย", category: "koey", emoji: "🍌", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "ก-ล + อัว + ย + ้ = กล้วย (ตัวสะกด ย)" },
+            { word: "อ้อย", category: "koey", emoji: "🌾", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "อ + อ + ย + ้ = อ้อย (ตัวสะกด ย)" },
+            { word: "กระต่าย", category: "koey", emoji: "🐇", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "ต + อา + ย + ่ = ต่าย (ตัวสะกด ย)" },
+            { word: "ควาย", category: "koey", emoji: "🐃", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "ค-ว + อา + ย = ควาย (ตัวสะกด ย)" },
+            { word: "เลื่อย", category: "koey", emoji: "🪚", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "ล + เอือ + ย + ่ = เลื่อย (ตัวสะกด ย)" },
+            { word: "หอย", category: "koey", emoji: "🦪", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "ห + อ + ย = หอย (ตัวสะกด ย)" },
+            { word: "เนย", category: "koey", emoji: "🧈", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "น + เออ + ย = เนย (ตัวสะกด ย)" },
+            { word: "มวย", category: "koey", emoji: "🥊", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "ม + อัว + ย = มวย (ตัวสะกด ย)" },
+            { word: "ถ้วย", category: "koey", emoji: "🏆", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "ถ + อัว + ย + ้ = ถ้วย (ตัวสะกด ย)" },
+            { word: "สร้อย", category: "koey", emoji: "📿", hint: "สะกดด้วย ย.ยักษ์ (แม่เกย)", spelling: "ส-ร + อ + ย + ้ = สร้อย (ตัวสะกด ย)" },
+
+            // แม่เกอว (ending in ว sound)
+            { word: "แก้ว", category: "koew", emoji: "🥛", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "ก + แอ + ว + ้ = แก้ว (ตัวสะกด ว)" },
+            { word: "แมว", category: "koew", emoji: "🐱", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "ม + แอ + ว = แมว (ตัวสะกด ว)" },
+            { word: "ดาว", category: "koew", emoji: "⭐", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "ด + อา + ว = ดาว (ตัวสะกด ว)" },
+            { word: "ข้าว", category: "koew", emoji: "🍚", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "ข + อา + ว + ้ = ข้าว (ตัวสะกด ว)" },
+            { word: "นิ้ว", category: "koew", emoji: "👆", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "น + อิ + ว + ้ = นิ้ว (ตัวสะกด ว)" },
+            { word: "ไข่ดาว", category: "koew", emoji: "🍳", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "ด + อา + ว = ดาว (ตัวสะกด ว)" },
+            { word: "มะพร้าว", category: "koew", emoji: "🥥", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "พ-ร + อา + ว + ้ = พร้าว (ตัวสะกด ว)" },
+            { word: "แถว", category: "koew", emoji: "🧍", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "ถ + แอ + ว = แถว (ตัวสะกด ว)" },
+            { word: "มะนาว", category: "koew", emoji: "🍋", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "น + อา + ว = นาว (ตัวสะกด ว)" },
+            { word: "ค้างคาว", category: "koew", emoji: "🦇", hint: "สะกดด้วย ว.แหวน (แม่เกอว)", spelling: "ค + อา + ว = คาว (ตัวสะกด ว)" }
+        ];
+
+        const BOX_DEFINITIONS = {
+            'mode-2': [
+                {
+                    id: 'kom',
+                    title: 'กล่องแม่กม',
+                    desc: 'สะกดด้วย ม (ม.ม้า)',
+                    badge: 'ตัวสะกด ม',
+                    bgClass: 'bg-amber-500/10 border-amber-400 text-amber-900',
+                    headerBg: 'bg-amber-500 text-white',
+                    icon: 'fa-box-open'
+                },
+                {
+                    id: 'other',
+                    title: 'กล่องมาตราอื่น',
+                    desc: 'ไม่ใช่แม่กม (เช่น แม่เกย, แม่เกอว ฯลฯ)',
+                    badge: 'มาตราอื่นๆ',
+                    bgClass: 'bg-purple-500/10 border-purple-400 text-purple-900',
+                    headerBg: 'bg-purple-600 text-white',
+                    icon: 'fa-boxes-stacked'
+                }
+            ],
+            'mode-3': [
+                {
+                    id: 'kom',
+                    title: 'กล่องแม่กม',
+                    desc: 'สะกดด้วย ม.ม้า',
+                    badge: 'แม่กม (ม)',
+                    bgClass: 'bg-amber-500/10 border-amber-400 text-amber-900',
+                    headerBg: 'bg-amber-500 text-white',
+                    icon: 'fa-cubes'
+                },
+                {
+                    id: 'koey',
+                    title: 'กล่องแม่เกย',
+                    desc: 'สะกดด้วย ย.ยักษ์',
+                    badge: 'แม่เกย (ย)',
+                    bgClass: 'bg-sky-500/10 border-sky-400 text-sky-900',
+                    headerBg: 'bg-sky-600 text-white',
+                    icon: 'fa-cubes'
+                },
+                {
+                    id: 'koew',
+                    title: 'กล่องแม่เกอว',
+                    desc: 'สะกดด้วย ว.แหวน',
+                    badge: 'แม่เกอว (ว)',
+                    bgClass: 'bg-pink-500/10 border-pink-400 text-pink-900',
+                    headerBg: 'bg-pink-600 text-white',
+                    icon: 'fa-cubes'
+                }
+            ]
+        };
+
+        let currentMode = 'mode-2';
+        let activePool = [];
+        let roundVocabulary = [];
+        let totalCardsInRound = 0;
+        let score = 0;
+        let combo = 0;
+        let maxCombo = 0;
+        let correctCount = 0;
+        let wrongCount = 0;
+        let timeLeft = 60;
+        let timerInterval = null;
+        let startTime = 0;
+        let historyLog = [];
+
+        let draggedCard = null;
+        let initialX = 0, initialY = 0;
+        let currentDropBoxes = [];
+
+        // DOM Elements
+        const boxesContainer = document.getElementById('boxes-container');
+        const cardsContainer = document.getElementById('cards-container');
+        const timerDisplay = document.getElementById('timer-display');
+        const scoreDisplay = document.getElementById('score-display');
+        const comboBadge = document.getElementById('combo-badge');
+        const comboCount = document.getElementById('combo-count');
+        const cardsLeftCount = document.getElementById('cards-left-count');
+        const progressBar = document.getElementById('progress-bar');
+        const modeSubtitle = document.getElementById('mode-subtitle');
+        const modeModal = document.getElementById('mode-modal');
+        const resultModal = document.getElementById('result-modal');
+        const boxSummaryModal = document.getElementById('box-summary-modal');
+        const summaryBoxesGrid = document.getElementById('summary-boxes-grid');
+        const feedbackToast = document.getElementById('feedback-toast');
+        const feedbackMsg = document.getElementById('feedback-msg');
+
+        function attachCardDragListeners(cardElem) {
+            cardElem.addEventListener('pointerdown', handleDragStart);
+        }
+
+        function handleDragStart(e) {
+            if (e.pointerType === 'touch') {
+                e.preventDefault();
+            }
+
+            sound.playPop();
+
+            draggedCard = e.currentTarget;
+            updateBoxBoundingRects();
+
+            try {
+                draggedCard.setPointerCapture(e.pointerId);
+            } catch (err) {}
+
+            const rect = draggedCard.getBoundingClientRect();
+            initialX = e.clientX - rect.left;
+            initialY = e.clientY - rect.top;
+
+            draggedCard.style.transformOrigin = `${initialX}px ${initialY}px`;
+            draggedCard.style.position = 'fixed';
+            draggedCard.style.left = `${rect.left}px`;
+            draggedCard.style.top = `${rect.top}px`;
+            draggedCard.style.width = `${rect.width}px`;
+
+            draggedCard.classList.add('is-dragging');
+
+            draggedCard.addEventListener('pointermove', handleDragMove);
+            draggedCard.addEventListener('pointerup', handleDragEnd);
+            draggedCard.addEventListener('pointercancel', handleDragEnd);
+        }
+
+        function handleDragMove(e) {
+            if (!draggedCard) return;
+
+            const x = e.clientX - initialX;
+            const y = e.clientY - initialY;
+
+            draggedCard.style.left = `${x}px`;
+            draggedCard.style.top = `${y}px`;
+
+            const pointerX = e.clientX;
+            const pointerY = e.clientY;
+
+            currentDropBoxes.forEach(box => {
+                if (pointerX >= box.rect.left && pointerX <= box.rect.right &&
+                    pointerY >= box.rect.top && pointerY <= box.rect.bottom) {
+                    box.elem.classList.add('drag-over');
+                } else {
+                    box.elem.classList.remove('drag-over');
+                }
+            });
+        }
+
+        function handleDragEnd(e) {
+            if (!draggedCard) return;
+
+            draggedCard.removeEventListener('pointermove', handleDragMove);
+            draggedCard.removeEventListener('pointerup', handleDragEnd);
+            draggedCard.removeEventListener('pointercancel', handleDragEnd);
+
+            try {
+                draggedCard.releasePointerCapture(e.pointerId);
+            } catch (err) {}
+
+            const pointerX = e.clientX;
+            const pointerY = e.clientY;
+
+            let droppedTargetBox = null;
+            currentDropBoxes.forEach(box => {
+                box.elem.classList.remove('drag-over');
+                if (pointerX >= box.rect.left && pointerX <= box.rect.right &&
+                    pointerY >= box.rect.top && pointerY <= box.rect.bottom) {
+                    droppedTargetBox = box;
+                }
+            });
+
+            draggedCard.classList.remove('is-dragging');
+
+            if (droppedTargetBox) {
+                evaluateDrop(draggedCard, droppedTargetBox.id);
+            } else {
+                resetCardPosition(draggedCard);
+            }
+
+            draggedCard = null;
+        }
+
+        function updateBoxBoundingRects() {
+            const boxes = document.querySelectorAll('.drop-box');
+            currentDropBoxes = Array.from(boxes).map(elem => ({
+                id: elem.dataset.boxId,
+                elem: elem,
+                rect: elem.getBoundingClientRect()
+            }));
+        }
+
+        function resetCardPosition(cardElem) {
+            cardElem.style.position = '';
+            cardElem.style.left = '';
+            cardElem.style.top = '';
+            cardElem.style.width = '';
+            cardElem.style.transformOrigin = '';
+        }
+
+        function evaluateDrop(cardElem, targetBoxId) {
+            const cardWord = cardElem.dataset.word;
+            const cardCategory = cardElem.dataset.category;
+            const cardHint = cardElem.dataset.hint;
+
+            let isCorrect = false;
+
+            if (currentMode === 'mode-2') {
+                if (targetBoxId === 'kom' && cardCategory === 'kom') {
+                    isCorrect = true;
+                } else if (targetBoxId === 'other' && cardCategory !== 'kom') {
+                    isCorrect = true;
+                }
+            } else {
+                if (targetBoxId === cardCategory) {
+                    isCorrect = true;
+                }
+            }
+
+            if (isCorrect) {
+                sound.playCorrect();
+                combo++;
+                if (combo > maxCombo) maxCombo = combo;
+                correctCount++;
+
+                const pointsGained = 100 + (combo - 1) * 20;
+                score += pointsGained;
+
+                showFloatingScore(cardElem, `+${pointsGained}`);
+                updateStatsUI();
+
+                historyLog.push({ word: cardWord, category: getCategoryThaiName(cardCategory), status: true });
+
+                const boxElem = document.querySelector(`[data-box-id="${targetBoxId}"]`);
+                if (boxElem) {
+                    boxElem.classList.add('scale-105', 'bg-emerald-100');
+                    setTimeout(() => boxElem.classList.remove('scale-105', 'bg-emerald-100'), 300);
+                }
+
+                cardElem.remove();
+                activePool = activePool.filter(item => item.word !== cardWord);
+                cardsLeftCount.textContent = activePool.length;
+
+                updateProgressBar();
+
+                if (currentMode === 'mode-time' && activePool.length < 3) {
+                    refillTimeAttackPool();
+                }
+
+                if (activePool.length === 0) {
+                    endGame(true);
+                }
+
+            } else {
+                sound.playWrong();
+                combo = 0;
+                wrongCount++;
+                updateStatsUI();
+
+                historyLog.push({ word: cardWord, category: getCategoryThaiName(cardCategory), status: false });
+
+                const boxElem = document.querySelector(`[data-box-id="${targetBoxId}"]`);
+                if (boxElem) {
+                    boxElem.classList.add('animate-shake');
+                    setTimeout(() => boxElem.classList.remove('animate-shake'), 400);
+                }
+
+                showFeedbackToast(`คำว่า "${cardWord}" ${cardHint}`);
+                resetCardPosition(cardElem);
+            }
+        }
+
+        function getCategoryThaiName(catKey) {
+            switch(catKey) {
+                case 'kom': return 'แม่กม (ม)';
+                case 'koey': return 'แม่เกย (ย)';
+                case 'koew': return 'แม่เกอว (ว)';
+                default: return 'มาตราอื่น';
+            }
+        }
+
+        function renderBoard() {
+            boxesContainer.innerHTML = '';
+            const boxConfigs = currentMode === 'mode-2' ? BOX_DEFINITIONS['mode-2'] : BOX_DEFINITIONS['mode-3'];
+
+            boxesContainer.className = boxConfigs.length === 2 
+                ? 'grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 flex-1 min-h-0' 
+                : 'grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 flex-1 min-h-0';
+
+            boxConfigs.forEach(box => {
+                const boxDiv = document.createElement('div');
+                boxDiv.className = `drop-box ${box.bgClass} rounded-2xl p-2.5 sm:p-3.5 border-3 border-dashed flex flex-col justify-between items-center text-center relative shadow-sm h-full min-h-0 select-none overflow-hidden`;
+                boxDiv.dataset.boxId = box.id;
+
+                boxDiv.innerHTML = `
+                    <div class="w-full flex flex-col items-center">
+                        <div class="inline-block ${box.headerBg} px-2.5 py-0.5 rounded-lg text-[11px] sm:text-xs font-extrabold shadow-sm mb-1">
+                            ${box.badge}
+                        </div>
+                        <h3 class="text-sm sm:text-base font-extrabold tracking-tight">${box.title}</h3>
+                        <p class="text-[11px] sm:text-xs font-sarabun opacity-80 mt-0.5 line-clamp-1">${box.desc}</p>
+                    </div>
+
+                    <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white/70 border border-slate-200 flex items-center justify-center text-xl sm:text-2xl mt-1 shadow-inner text-amber-600 shrink-0">
+                        <i class="fa-solid ${box.icon}"></i>
+                    </div>
+                `;
+
+                boxesContainer.appendChild(boxDiv);
+            });
+
+            renderCards();
+        }
+
+        function renderCards() {
+            cardsContainer.innerHTML = '';
+            cardsLeftCount.textContent = activePool.length;
+
+            activePool.forEach(item => {
+                const cardDiv = document.createElement('div');
+                cardDiv.className = 'word-card bg-white hover:bg-amber-50 text-slate-800 border-2 border-amber-300 hover:border-amber-400 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl shadow-md flex items-center space-x-2 font-sarabun font-bold text-sm sm:text-base select-none transform hover:-translate-y-0.5 active:scale-95 transition-all shrink-0';
+                cardDiv.dataset.word = item.word;
+                cardDiv.dataset.category = item.category;
+                cardDiv.dataset.hint = item.hint;
+
+                cardDiv.innerHTML = `
+                    <span class="text-base sm:text-lg">${item.emoji}</span>
+                    <span>${item.word}</span>
+                `;
+
+                attachCardDragListeners(cardDiv);
+                cardsContainer.appendChild(cardDiv);
+            });
+        }
+
+        function initGame() {
+            score = 0;
+            combo = 0;
+            maxCombo = 0;
+            correctCount = 0;
+            wrongCount = 0;
+            historyLog = [];
+            clearInterval(timerInterval);
+
+            let poolSource = [...VOCABULARY];
+            poolSource.sort(() => Math.random() - 0.5);
+
+            if (currentMode === 'mode-2') {
+                const komWords = poolSource.filter(w => w.category === 'kom').slice(0, 6);
+                const otherWords = poolSource.filter(w => w.category !== 'kom').slice(0, 6);
+                activePool = [...komWords, ...otherWords].sort(() => Math.random() - 0.5);
+                modeSubtitle.textContent = 'โหมด 2 กล่อง (แม่กม vs มาตราอื่น)';
+            } else if (currentMode === 'mode-3') {
+                const komWords = poolSource.filter(w => w.category === 'kom').slice(0, 5);
+                const koeyWords = poolSource.filter(w => w.category === 'koey').slice(0, 5);
+                const koewWords = poolSource.filter(w => w.category === 'koew').slice(0, 5);
+                activePool = [...komWords, ...koeyWords, ...koewWords].sort(() => Math.random() - 0.5);
+                modeSubtitle.textContent = 'โหมด 3 กล่อง (แม่กม / แม่เกย / แม่เกอว)';
+            } else if (currentMode === 'mode-time') {
+                activePool = poolSource.slice(0, 8);
+                timeLeft = 45;
+                modeSubtitle.textContent = 'โหมดท้าทายสปีด (Time Attack)';
+            }
+
+            roundVocabulary = [...activePool];
+            totalCardsInRound = activePool.length;
+            startTime = Date.now();
+
+            updateStatsUI();
+            updateProgressBar();
+            renderBoard();
+            startTimer();
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            if (currentMode === 'mode-time') {
+                timerDisplay.textContent = `${timeLeft}s`;
+                timerInterval = setInterval(() => {
+                    timeLeft--;
+                    timerDisplay.textContent = `${timeLeft}s`;
+                    if (timeLeft <= 0) {
+                        clearInterval(timerInterval);
+                        endGame(false);
+                    }
+                }, 1000);
+            } else {
+                timerDisplay.textContent = 'ไม่จำกัดเวลา';
+            }
+        }
+
+        function refillTimeAttackPool() {
+            const freshWords = [...VOCABULARY].sort(() => Math.random() - 0.5).slice(0, 5);
+            freshWords.forEach(w => {
+                if (!activePool.find(p => p.word === w.word)) {
+                    activePool.push(w);
+                    roundVocabulary.push(w);
+                }
+            });
+            totalCardsInRound += freshWords.length;
+            renderCards();
+        }
+
+        function updateStatsUI() {
+            scoreDisplay.textContent = score;
+            if (combo > 1) {
+                comboBadge.classList.remove('hidden');
+                comboCount.textContent = `x${combo}`;
+            } else {
+                comboBadge.classList.add('hidden');
+            }
+        }
+
+        function updateProgressBar() {
+            if (totalCardsInRound <= 0) return;
+            const cardsDone = totalCardsInRound - activePool.length;
+            const pct = Math.min(100, Math.max(0, (cardsDone / totalCardsInRound) * 100));
+            progressBar.style.width = `${pct}%`;
+        }
+
+        function showFloatingScore(cardElem, scoreText) {
+            const rect = cardElem.getBoundingClientRect();
+            const popup = document.createElement('div');
+            popup.className = 'fixed font-black text-amber-500 text-lg z-50 pointer-events-none score-popup';
+            popup.style.left = `${rect.left + rect.width / 2}px`;
+            popup.style.top = `${rect.top}px`;
+            popup.textContent = scoreText;
+            document.body.appendChild(popup);
+            setTimeout(() => popup.remove(), 800);
+        }
+
+        function showFeedbackToast(msg) {
+            feedbackMsg.textContent = msg;
+            feedbackToast.classList.remove('hidden');
+            setTimeout(() => {
+                feedbackToast.classList.add('hidden');
+            }, 2500);
+        }
+
+        function renderBoxSummary() {
+            summaryBoxesGrid.innerHTML = '';
+            const boxConfigs = currentMode === 'mode-2' ? BOX_DEFINITIONS['mode-2'] : BOX_DEFINITIONS['mode-3'];
+
+            summaryBoxesGrid.className = boxConfigs.length === 2 
+                ? 'grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto p-1 flex-1 min-h-0 font-sarabun'
+                : 'grid grid-cols-1 sm:grid-cols-3 gap-3 overflow-y-auto p-1 flex-1 min-h-0 font-sarabun';
+
+            boxConfigs.forEach(box => {
+                let boxWords = [];
+                if (currentMode === 'mode-2') {
+                    if (box.id === 'kom') {
+                        boxWords = roundVocabulary.filter(w => w.category === 'kom');
+                    } else {
+                        boxWords = roundVocabulary.filter(w => w.category !== 'kom');
+                    }
+                } else {
+                    boxWords = roundVocabulary.filter(w => w.category === box.id);
+                }
+
+                const boxCard = document.createElement('div');
+                boxCard.className = `${box.bgClass} rounded-2xl p-3 border-2 border-dashed flex flex-col justify-start h-full shadow-sm bg-opacity-30`;
+
+                let wordsListHtml = boxWords.map(item => `
+                    <div class="bg-white/90 border border-amber-200/80 rounded-xl p-2 shadow-sm flex flex-col justify-between text-left">
+                        <div class="flex items-center space-x-1.5 font-bold text-slate-800 text-sm">
+                            <span class="text-base">${item.emoji}</span>
+                            <span class="text-amber-950">${item.word}</span>
+                        </div>
+                        <div class="text-[11px] text-amber-900/80 font-mono mt-0.5 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-100">
+                            ${item.spelling || item.hint}
+                        </div>
+                    </div>
+                `).join('');
+
+                if (boxWords.length === 0) {
+                    wordsListHtml = `<div class="text-xs text-slate-400 italic py-4 text-center">ไม่มีคำศัพท์ในกล่องนี้</div>`;
+                }
+
+                boxCard.innerHTML = `
+                    <div class="flex items-center space-x-2 mb-2 pb-2 border-b border-amber-200/50 shrink-0">
+                        <div class="w-7 h-7 rounded-lg ${box.headerBg} text-white flex items-center justify-center text-xs font-bold shadow-xs">
+                            <i class="fa-solid ${box.icon}"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-extrabold text-sm text-slate-900">${box.title}</h4>
+                            <span class="text-[10px] text-slate-600">(${boxWords.length} คำ)</span>
+                        </div>
+                    </div>
+                    <div class="space-y-2 overflow-y-auto max-h-56 pr-1">
+                        ${wordsListHtml}
+                    </div>
+                `;
+
+                summaryBoxesGrid.appendChild(boxCard);
+            });
+        }
+
+        function showBoxSummaryModal() {
+            resultModal.classList.add('hidden');
+            renderBoxSummary();
+            boxSummaryModal.classList.remove('hidden');
+        }
+
+        function showResultModal() {
+            boxSummaryModal.classList.add('hidden');
+            resultModal.classList.remove('hidden');
+        }
+
+        function toggleReviewSummary() {
+            const reviewList = document.getElementById('review-list');
+            const chevron = document.getElementById('review-chevron');
+            if (reviewList.classList.contains('hidden')) {
+                reviewList.classList.remove('hidden');
+                chevron.className = 'fa-solid fa-chevron-up';
+            } else {
+                reviewList.classList.add('hidden');
+                chevron.className = 'fa-solid fa-chevron-down';
+            }
+        }
+
+        function endGame(isClear) {
+            clearInterval(timerInterval);
+
+            const timeTaken = Math.round((Date.now() - startTime) / 1000);
+            const totalAnswered = correctCount + wrongCount;
+            const accuracy = totalAnswered > 0 ? Math.round((correctCount / totalAnswered) * 100) : 0;
+
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-time').textContent = `${timeTaken}s`;
+            document.getElementById('final-accuracy').textContent = `${accuracy}%`;
+            document.getElementById('final-combo').textContent = `x${maxCombo}`;
+
+            const starsContainer = document.getElementById('stars-container');
+            let starsCount = 1;
+            if (accuracy >= 85 && isClear) starsCount = 3;
+            else if (accuracy >= 60 || isClear) starsCount = 2;
+
+            starsContainer.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const star = document.createElement('i');
+                star.className = `fa-solid fa-star ${i < starsCount ? 'text-amber-400 scale-110' : 'text-slate-300'}`;
+                starsContainer.appendChild(star);
+            }
+
+            if (starsCount >= 2 && typeof confetti === 'function') {
+                sound.playVictory();
+                confetti({
+                    particleCount: 100,
+                    spread: 70,
+                    origin: { y: 0.6 }
+                });
+            }
+
+            const reviewList = document.getElementById('review-list');
+            reviewList.innerHTML = '';
+            if (historyLog.length === 0) {
+                reviewList.innerHTML = '<div class="text-slate-400 text-center py-2">ไม่มีข้อมูล</div>';
+            } else {
+                historyLog.forEach(item => {
+                    const row = document.createElement('div');
+                    row.className = 'flex justify-between items-center py-1 border-b border-slate-100 last:border-0';
+                    row.innerHTML = `
+                        <span class="font-bold text-slate-800">${item.word}</span>
+                        <span class="text-slate-500">${item.category}</span>
+                        <span class="${item.status ? 'text-emerald-600' : 'text-rose-500'} font-bold">
+                            ${item.status ? '<i class="fa-solid fa-check"></i> ถูก' : '<i class="fa-solid fa-xmark"></i> ผิด'}
+                        </span>
+                    `;
+                    reviewList.appendChild(row);
+                });
+            }
+
+            showBoxSummaryModal();
+        }
+
+        function restartGame() {
+            boxSummaryModal.classList.add('hidden');
+            resultModal.classList.add('hidden');
+            initGame();
+        }
+
+        function openModeModal() {
+            boxSummaryModal.classList.add('hidden');
+            resultModal.classList.add('hidden');
+            modeModal.classList.remove('hidden');
+        }
+
+        function closeModeModal() {
+            modeModal.classList.add('hidden');
+        }
+
+        function selectGameMode(modeKey) {
+            currentMode = modeKey;
+            closeModeModal();
+            initGame();
+        }
+
+        const soundBtn = document.getElementById('sound-btn');
+        const soundIcon = document.getElementById('sound-icon');
+
+        soundBtn.addEventListener('click', () => {
+            sound.muted = !sound.muted;
+            if (sound.muted) {
+                soundIcon.className = 'fa-solid fa-volume-xmark text-rose-500';
+            } else {
+                soundIcon.className = 'fa-solid fa-volume-high text-slate-700';
+                sound.playPop();
+            }
+        });
+
+        document.getElementById('mode-btn').addEventListener('click', openModeModal);
+        document.getElementById('restart-btn').addEventListener('click', restartGame);
+
+        window.onload = function() {
+            initGame();
+        };
+    </script>
+</body>
+</html>
